@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Color Detector with Audio Delay</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      margin-top: 20px;
+    }
+    video {
+      border: 2px solid #333;
+    }
+    #colorBox {
+      width: 100px;
+      height: 100px;
+      display: inline-block;
+      vertical-align: middle;
+      border: 1px solid #000;
+      margin-top: 20px;
+    }
+    #colorCode {
+      font-weight: bold;
+      display: block;
+      margin-top: 10px;
+    }
+    #colorName {
+      font-size: 24px;
+      font-weight: bold;
+      color: #000;
+      margin-top: 10px;
+      transition: color 0.3s;
+    }
+    #colorName.speaking {
+      color: red;
+    }
+  </style>
+</head>
+<body>
+  <h1>Color Detector with 10s Audio Delay</h1>
+  <video id="video" width="400" height="300" autoplay></video>
+  <canvas id="canvas" width="400" height="300" style="display:none;"></canvas>
+  <div id="colorBox"></div>
+  <span id="colorCode">rgb(0, 0, 0)</span>
+  <div id="colorName">Color Name</div>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const colorBox = document.getElementById('colorBox');
+    const colorCode = document.getElementById('colorCode');
+    const colorNameDisplay = document.getElementById('colorName');
+
+    const colorNames = [
+      {name: "Black", rgb:[0,0,0]},
+      {name: "White", rgb:[255,255,255]},
+      {name: "Red", rgb:[255,0,0]},
+      {name: "Green", rgb:[0,255,0]},
+      {name: "Blue", rgb:[0,0,255]},
+      {name: "Yellow", rgb:[255,255,0]},
+      {name: "Cyan", rgb:[0,255,255]},
+      {name: "Magenta", rgb:[255,0,255]},
+      {name: "Gray", rgb:[128,128,128]},
+      {name: "Orange", rgb:[255,165,0]},
+      {name: "Pink", rgb:[255,192,203]},
+      {name: "Purple", rgb:[128,0,128]}
+    ];
+
+    function closestColor(r, g, b) {
+      let minDist = Infinity;
+      let name = "Unknown";
+      colorNames.forEach(c => {
+        const dist = Math.sqrt(
+          Math.pow(r - c.rgb[0], 2) +
+          Math.pow(g - c.rgb[1], 2) +
+          Math.pow(b - c.rgb[2], 2)
+        );
+        if(dist < minDist) {
+          minDist = dist;
+          name = c.name;
+        }
+      });
+      return name;
+    }
+
+    navigator.mediaDevices.getUserMedia({ video: true })
+      .then(stream => { video.srcObject = stream; })
+      .catch(err => console.error("Camera error:", err));
+
+    let lastSpokenColor = "";
+    let speakTimeout = null;
+
+    function getDominantColor() {
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const len = frame.data.length;
+
+      let r = 0, g = 0, b = 0;
+      const step = 4 * 10;
+      let count = 0;
+
+      for (let i = 0; i < len; i += step) {
+        r += frame.data[i];
+        g += frame.data[i+1];
+        b += frame.data[i+2];
+        count++;
+      }
+
+      r = Math.round(r / count);
+      g = Math.round(g / count);
+      b = Math.round(b / count);
+
+      const rgb = `rgb(${r}, ${g}, ${b})`;
+      colorBox.style.backgroundColor = rgb;
+      colorCode.textContent = rgb;
+
+      const colorName = closestColor(r, g, b);
+      colorNameDisplay.textContent = colorName;
+
+      if(colorName !== lastSpokenColor) {
+        // Clear previous timeout if color changes
+        if(speakTimeout) clearTimeout(speakTimeout);
+
+        // Delay 10 seconds before speaking
+        speakTimeout = setTimeout(() => {
+          speakColor(colorName);
+          lastSpokenColor = colorName;
+        }, 10000); // 10 seconds
+      }
+
+      requestAnimationFrame(getDominantColor);
+    }
+
+    function speakColor(name) {
+      colorNameDisplay.classList.add("speaking");
+      const msg = new SpeechSynthesisUtterance(name);
+      msg.rate = 1;
+      msg.onend = () => {
+        colorNameDisplay.classList.remove("speaking");
+      };
+      window.speechSynthesis.speak(msg);
+    }
+
+    video.addEventListener('play', () => {
+      getDominantColor();
+    });
+  </script>
+</body>
+</html>
